@@ -16,13 +16,17 @@ const emits = defineEmits(['thumbnailsFetched'])
 const thumbnails = ref([])
 const e91Thumbnails = ref([])
 const e45Thumbnails = ref([])
-const displayedThumbnail = ref(null)
+const displayedThumbnails = ref([])
 let pollingInterval = null
 let previousThumbnailCount = null
+let activeThumbnailKey = null
 
 const updateThumbnails = (results, thumbnailSize, previousThumbnails) => {
   return results
-    .filter(result => result.url.includes(`${thumbnailSize}-large_thumbnail`))
+    .filter(result => {
+      const source = `${result.basename || ''} ${result.url || ''}`
+      return source.includes(thumbnailSize) && source.includes('thumbnail')
+    })
     .map((result, index) => {
       const previousThumbnail = previousThumbnails[index]
 
@@ -33,6 +37,37 @@ const updateThumbnails = (results, thumbnailSize, previousThumbnails) => {
             url: result.url
           }
     })
+}
+
+const displayThumbnailWhenLoaded = (thumbnail) => {
+  if (!thumbnail) return
+
+  const latestE45Key = thumbnail.key
+  const currentThumbnail = displayedThumbnails.value[displayedThumbnails.value.length - 1]
+  if (latestE45Key === (currentThumbnail && currentThumbnail.key) || activeThumbnailKey === latestE45Key) return
+
+  activeThumbnailKey = latestE45Key
+  const image = new Image()
+
+  image.onload = () => {
+    if (activeThumbnailKey !== latestE45Key) return
+
+    // Display the new thumbnail once it has loaded successfully
+    // and update the displayed thumbnails list so that the DOM doesn't have a bunch of image elements for old thumbnails
+    displayedThumbnails.value = [
+      ...displayedThumbnails.value.slice(-1),
+      thumbnail
+    ]
+    activeThumbnailKey = null
+  }
+
+  image.onerror = () => {
+    if (activeThumbnailKey === latestE45Key) {
+      activeThumbnailKey = null
+    }
+  }
+
+  image.src = thumbnail.url
 }
 
 let demoCounter = 0
@@ -59,12 +94,13 @@ const getThumbnails = async () => {
 
       thumbnails.value = nextThumbnails
 
-      const changedThumbnails = [
-        ...e91Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE91Thumbnails[index]?.key),
-        ...e45Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE45Thumbnails[index]?.key)
-      ]
-      if (changedThumbnails.length > 0) {
-        displayedThumbnail.value = changedThumbnails[changedThumbnails.length - 1]
+      const changedE91Thumbnails = e91Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE91Thumbnails[index]?.key)
+      const changedE45Thumbnails = e45Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE45Thumbnails[index]?.key)
+      // e91 takes precedence over e45 when determining which thumbnail to display next
+      // but if another go command is requested, then the new e45s will show
+      const thumbnailToDisplay = changedE91Thumbnails[changedE91Thumbnails.length - 1] || changedE45Thumbnails[changedE45Thumbnails.length - 1]
+      if (thumbnailToDisplay) {
+        displayThumbnailWhenLoaded(thumbnailToDisplay)
       }
 
       if (previousThumbnailCount !== nextThumbnails.length) {
@@ -89,7 +125,36 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div>
-      <img :key="displayedThumbnail?.key" :src="displayedThumbnail?.url" />
+    <div class="thumbnail-stack">
+      <img
+        v-for="(thumbnail, index) in displayedThumbnails"
+        :key="thumbnail.key"
+        :src="thumbnail.url"
+        :class="{ 'newest-thumbnail': index === displayedThumbnails.length - 1 }"
+      />
     </div>
 </template>
+
+<style scoped>
+.thumbnail-stack {
+  position: relative;
+  display: inline-block;
+}
+
+.thumbnail-stack img {
+  display: block;
+  max-width: 100%;
+}
+
+.thumbnail-stack img:not(:first-child) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbnail-stack .newest-thumbnail {
+  z-index: 10;
+}
+</style>
