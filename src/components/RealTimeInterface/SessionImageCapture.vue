@@ -18,7 +18,6 @@ const realTimeSessionsStore = useRealTimeSessionsStore()
 
 const status = ref(null)
 let pollingInterval = null
-const anim = ref(null)
 const thumbnailsFetched = ref(false)
 const imagesDone = ref(false)
 const exposureCount = computed(() => realTimeSessionsStore.exposureCount)
@@ -100,7 +99,6 @@ onMounted(() => {
   imagesDone.value = false
   fetchTelescopeStatus()
   pollingInterval = setInterval(fetchTelescopeStatus, 1000)
-  anim.value.goToAndPlay(0, true)
   realTimeSessionsStore.initializeProgressTicker()
 })
 
