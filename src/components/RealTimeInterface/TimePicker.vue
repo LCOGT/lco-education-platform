@@ -6,8 +6,11 @@ import { fetchApiCall } from '../../utils/api'
 import { formatToUTC, formatDateTime } from '../../utils/formatTime.js'
 import { useConfigurationStore } from '../../stores/configuration'
 import { useProposalStore } from '../../stores/proposalManagement.js'
+import { useUserDataStore } from '../../stores/userData.js'
+import emailjs from '@emailjs/browser'
 import LeafletMap from './GlobeMap/LeafletMap.vue'
 import ProposalDropdown from '../Global/ProposalDropdown.vue'
+import Modal from '../Global/Modal.vue'
 import sites from '../../utils/sites.JSON'
 import oggFlag from '@/assets/Icons/ogg_flag.png'
 import cojFlag from '@/assets/Icons/coj_flag.png'
@@ -20,6 +23,7 @@ const router = useRouter()
 const realTimeSessionsStore = useRealTimeSessionsStore()
 const configurationStore = useConfigurationStore()
 const proposalStore = useProposalStore()
+const userDataStore = useUserDataStore()
 
 const date = ref(null)
 const dateStr = computed(() => date.value ? date.value.toDateString() : '')
@@ -35,6 +39,93 @@ const today = ref(new Date())
 const oneWeekFromNow = new Date()
 oneWeekFromNow.setDate(today.value.getDate() + 7)
 const bookingInProgess = ref(null)
+const showSupportModal = ref(false)
+const supportSubject = ref('Request for realtime observing support')
+const supportDescription = ref('')
+const supportMessage = ref('')
+const selectedProposalData = ref(null)
+const hasUnlimitedTime = ref(false)
+const realtimeTimeRemaining = ref(0)
+const remainingTimeMessage = ref('')
+const remainingTimeClass = ref('is-success')
+const insufficientRealtimeTime = ref(false)
+
+const updateAllocationStatus = (proposalId) => {
+  selectedProposalData.value = proposalStore.proposalsWithRealTimeAllocation.find((proposal) => {
+    return proposal.id === proposalId
+  })
+
+  hasUnlimitedTime.value = selectedProposalData.value.time_limit === -1
+
+  if (hasUnlimitedTime.value) {
+    remainingTimeMessage.value = 'There are no time restrictions on your account'
+    remainingTimeClass.value = 'is-success'
+    insufficientRealtimeTime.value = false
+    return
+  }
+
+  const allocation = selectedProposalData.value.time_allocations[0]
+  realtimeTimeRemaining.value = allocation.realtime_allocation - allocation.realtime_time_used
+
+  const minutes = Math.floor(realtimeTimeRemaining.value)
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+
+  if (hours && remainingMinutes) {
+    remainingTimeMessage.value = `${hours} hours ${remainingMinutes} minutes remaining`
+  } else if (hours) {
+    remainingTimeMessage.value = `${hours} hour${hours === 1 ? '' : 's'} remaining`
+  } else {
+    remainingTimeMessage.value = `${minutes} minutes remaining`
+  }
+
+  if (realtimeTimeRemaining.value < 30) {
+    remainingTimeClass.value = 'is-danger'
+    insufficientRealtimeTime.value = true
+  } else if (realtimeTimeRemaining.value < 60) {
+    remainingTimeClass.value = 'is-warning'
+    insufficientRealtimeTime.value = false
+  } else {
+    remainingTimeClass.value = 'is-success'
+    insufficientRealtimeTime.value = false
+  }
+}
+
+const handleProposalSelection = (proposalId) => {
+  selectedProposal.value = proposalId
+  updateAllocationStatus(proposalId)
+}
+
+const sendSupportRequest = async () => {
+  supportMessage.value = ''
+  showSupportModal.value = false
+
+  try {
+    await emailjs.send(
+      'service_d7jdnpp',
+      'template_f44b2gg',
+      {
+        subject: supportSubject.value,
+        description: supportDescription.value,
+        user: userDataStore.username,
+        proposal: selectedProposal.value,
+        payload: '',
+        error: '',
+        timestamp: '',
+        browser: '',
+        os: '',
+        email: '',
+        site: '',
+        store: ''
+      },
+      'VpdZaTZpic-pUL4GI'
+    )
+    supportMessage.value = 'Your message has been sent.'
+    supportDescription.value = ''
+  } catch (error) {
+    supportMessage.value = 'Sorry, we could not send your message. Please try again later.'
+  }
+}
 
 const emits = defineEmits(['timeSelected'])
 
@@ -260,15 +351,6 @@ async function getAvailableTimes () {
   })
 }
 
-// Used to block out dates that are not in the availableTimes object from the date picker
-const isDateAllowed = (date) => {
-  // Gets the dates from availableTimes
-  const availableDates = Object.keys(availableTimes.value)
-  const firstDate = new Date(Math.min(...availableDates.map(date => new Date(date))))
-  const lastDate = new Date(Math.max(...availableDates.map(date => new Date(date))))
-  return date >= firstDate && date <= lastDate
-}
-
 function displaySiteName (site) {
   if (site) {
     return sites[site]?.name
@@ -312,7 +394,7 @@ watch(date, (newDate, oldDate) => {
 onMounted(() => {
   getAvailableTimes()
   if (proposalStore.proposalsWithRealTimeAllocation.length === 1) {
-    selectedProposal.value = proposalStore.proposalsWithRealTimeAllocation[0].id
+    handleProposalSelection(proposalStore.proposalsWithRealTimeAllocation[0].id)
   }
 })
 
@@ -320,12 +402,61 @@ onMounted(() => {
 
 <template>
     <h2>Book your live observing session</h2>
+    <div
+      v-if="selectedProposal"
+      class="notification allocation-banner"
+      :class="remainingTimeClass"
+    >
+      <template v-if="hasUnlimitedTime">
+        There are no time restrictions on your account
+      </template>
+      <template v-else-if="insufficientRealtimeTime">
+        You do not have enough time available on your account to book a real-time session.
+        <a class="support-link" href="#" @click.prevent="showSupportModal = true">Contact support</a>
+        to request more time.
+      </template>
+      <template v-else>
+        You have {{ remainingTimeMessage }} on your project.
+      </template>
+    </div>
+    <Modal
+      :isOpen="showSupportModal"
+      title="Contact support"
+      :showCloseButton="false"
+      @close="showSupportModal = false"
+    >
+      <div class="field">
+        <label class="label" for="support-subject">Subject</label>
+        <div class="control">
+          <input id="support-subject" v-model="supportSubject" class="input" type="text">
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="support-description">Message</label>
+        <div class="control">
+          <textarea
+            id="support-description"
+            v-model="supportDescription"
+            class="textarea"
+            rows="5"
+          ></textarea>
+        </div>
+      </div>
+      <p v-if="supportMessage">{{ supportMessage }}</p>
+      <button
+        class="button blue-bg"
+        :disabled="!supportDescription"
+        @click="sendSupportRequest"
+      >
+        Send
+      </button>
+    </Modal>
     <ProposalDropdown
       v-if="!selectedProposal"
       :isItRealTime="true"
-      @selectionsComplete="(proposal) => { selectedProposal = proposal }"
+      @selectionsComplete="handleProposalSelection"
     />
-    <div class="columns">
+    <div v-if="selectedProposal && !insufficientRealtimeTime" class="columns">
       <div v-if="selectedProposal" class="column is-one-third">
         <h4 class="section-heading">Select a date and time:</h4>
         <div>
@@ -427,6 +558,16 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.allocation-banner {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.support-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .error {
   color: red;
 }
