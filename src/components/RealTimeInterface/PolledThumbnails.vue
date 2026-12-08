@@ -21,22 +21,42 @@ let pollingInterval = null
 let previousThumbnailCount = null
 let activeThumbnailKey = null
 
-const updateThumbnails = (results, thumbnailSize, previousThumbnails) => {
+const updateThumbnails = (results, reductionLevel, previousThumbnails) => {
+  const previousThumbnailsById = new Map(
+    previousThumbnails.map(thumbnail => [thumbnail.id, thumbnail])
+  )
+
   return results
     .filter(result => {
       const source = `${result.basename || ''} ${result.url || ''}`
-      return source.includes(thumbnailSize) && source.includes('thumbnail')
+      return source.includes(reductionLevel) && source.includes('thumbnail')
     })
-    .map((result, index) => {
-      const previousThumbnail = previousThumbnails[index]
+    .map(result => {
+      const previousThumbnail = previousThumbnailsById.get(result.id)
 
       return previousThumbnail && previousThumbnail.key === result.key
         ? previousThumbnail
         : {
+            id: result.id,
             key: result.key,
             url: result.url
           }
     })
+    .sort((a, b) => a.id - b.id)
+}
+
+const getChangedThumbnails = (thumbnails, previousThumbnails) => {
+  const previousThumbnailsById = new Map(
+    previousThumbnails.map(thumbnail => [thumbnail.id, thumbnail])
+  )
+
+  return thumbnails.filter(
+    thumbnail => {
+      const previousThumbnail = previousThumbnailsById.get(thumbnail.id)
+
+      return !previousThumbnail || previousThumbnail.key !== thumbnail.key
+    }
+  )
 }
 
 const displayThumbnailWhenLoaded = (thumbnail) => {
@@ -94,8 +114,8 @@ const getThumbnails = async () => {
 
       thumbnails.value = nextThumbnails
 
-      const changedE91Thumbnails = e91Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE91Thumbnails[index]?.key)
-      const changedE45Thumbnails = e45Thumbnails.value.filter((thumbnail, index) => thumbnail.key !== previousE45Thumbnails[index]?.key)
+      const changedE91Thumbnails = getChangedThumbnails(e91Thumbnails.value, previousE91Thumbnails)
+      const changedE45Thumbnails = getChangedThumbnails(e45Thumbnails.value, previousE45Thumbnails)
       // e91 takes precedence over e45 when determining which thumbnail to display next
       // but if another go command is requested, then the new e45s will show
       const thumbnailToDisplay = changedE91Thumbnails[changedE91Thumbnails.length - 1] || changedE45Thumbnails[changedE45Thumbnails.length - 1]
