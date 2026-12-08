@@ -43,57 +43,59 @@ const showSupportModal = ref(false)
 const supportSubject = ref('Request for realtime observing support')
 const supportDescription = ref('')
 const supportMessage = ref('')
-const selectedProposalData = ref(null)
-const hasUnlimitedTime = ref(false)
-const realtimeTimeRemaining = ref(0)
-const remainingTimeMessage = ref('')
-const remainingTimeClass = ref('is-success')
-const insufficientRealtimeTime = ref(false)
 
-const updateAllocationStatus = (proposalId) => {
-  selectedProposalData.value = proposalStore.proposalsWithRealTimeAllocation.find((proposal) => {
-    return proposal.id === proposalId
+const selectedProposalData = computed(() => {
+  return proposalStore.proposalsWithRealTimeAllocation.find((proposal) => {
+    return proposal.id === selectedProposal.value
   })
+})
 
-  hasUnlimitedTime.value = selectedProposalData.value.time_limit === -1
+const hasUnlimitedTime = computed(() => {
+  return selectedProposalData.value?.time_limit === -1
+})
 
+const realtimeTimeRemaining = computed(() => {
+  const allocation = selectedProposalData.value?.time_allocations?.[0]
+
+  if (!allocation || hasUnlimitedTime.value) return 0
+
+  return allocation.realtime_allocation - allocation.realtime_time_used
+})
+
+const remainingTimeMessage = computed(() => {
   if (hasUnlimitedTime.value) {
-    remainingTimeMessage.value = 'There are no time restrictions on your account'
-    remainingTimeClass.value = 'is-success'
-    insufficientRealtimeTime.value = false
-    return
+    return 'There are no time restrictions on your account'
   }
-
-  const allocation = selectedProposalData.value.time_allocations[0]
-  realtimeTimeRemaining.value = allocation.realtime_allocation - allocation.realtime_time_used
 
   const minutes = Math.floor(realtimeTimeRemaining.value)
   const hours = Math.floor(minutes / 60)
   const remainingMinutes = minutes % 60
 
   if (hours && remainingMinutes) {
-    remainingTimeMessage.value = `${hours} hours ${remainingMinutes} minutes remaining`
+    return `${hours} hours ${remainingMinutes} minutes remaining`
   } else if (hours) {
-    remainingTimeMessage.value = `${hours} hour${hours === 1 ? '' : 's'} remaining`
-  } else {
-    remainingTimeMessage.value = `${minutes} minutes remaining`
+    return `${hours} hour${hours === 1 ? '' : 's'} remaining`
   }
 
-  if (realtimeTimeRemaining.value < 30) {
-    remainingTimeClass.value = 'is-danger'
-    insufficientRealtimeTime.value = true
-  } else if (realtimeTimeRemaining.value < 60) {
-    remainingTimeClass.value = 'is-warning'
-    insufficientRealtimeTime.value = false
-  } else {
-    remainingTimeClass.value = 'is-success'
-    insufficientRealtimeTime.value = false
+  return `${minutes} minutes remaining`
+})
+
+const remainingTimeClass = computed(() => {
+  if (hasUnlimitedTime.value || realtimeTimeRemaining.value >= 60) {
+    return 'is-success'
   }
-}
+
+  if (realtimeTimeRemaining.value >= 30) return 'is-warning'
+
+  return 'is-danger'
+})
+
+const insufficientRealtimeTime = computed(() => {
+  return !hasUnlimitedTime.value && realtimeTimeRemaining.value < 30
+})
 
 const handleProposalSelection = (proposalId) => {
   selectedProposal.value = proposalId
-  updateAllocationStatus(proposalId)
 }
 
 const sendSupportRequest = async () => {
