@@ -9,6 +9,10 @@ const props = defineProps({
   title: {
     type: String,
     default: 'Modal'
+  },
+  showCloseButton: {
+    type: Boolean,
+    default: true
   }
 })
 const emit = defineEmits(['close'])
@@ -20,12 +24,12 @@ const emit = defineEmits(['close'])
       <div class="modal-card">
         <header class="modal-card-head">
           <p class="modal-card-title">{{ title }}</p>
-          <button class="delete" aria-label="close" @click="() => emit('close')"></button>
+          <button v-if="props.showCloseButton" class="delete" aria-label="close" @click="() => emit('close')"></button>
         </header>
         <section class="modal-card-body">
           <slot></slot>
         </section>
-        <footer class="modal-card-foot">
+        <footer v-if="props.showCloseButton" class="modal-card-foot">
           <button class="button" @click="() => emit('close')">Close</button>
         </footer>
       </div>
