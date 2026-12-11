@@ -21,11 +21,7 @@ let pollingInterval = null
 let previousThumbnailCount = null
 let activeThumbnailKey = null
 
-const updateThumbnails = (results, reductionLevel, previousThumbnails) => {
-  const previousThumbnailsById = new Map(
-    previousThumbnails.map(thumbnail => [thumbnail.id, thumbnail])
-  )
-
+const updateThumbnails = (results, reductionLevel, previousThumbnailsById) => {
   return results
     .filter(result => {
       const source = `${result.basename || ''} ${result.url || ''}`
@@ -45,11 +41,7 @@ const updateThumbnails = (results, reductionLevel, previousThumbnails) => {
     .sort((a, b) => a.id - b.id)
 }
 
-const getChangedThumbnails = (thumbnails, previousThumbnails) => {
-  const previousThumbnailsById = new Map(
-    previousThumbnails.map(thumbnail => [thumbnail.id, thumbnail])
-  )
-
+const getChangedThumbnails = (thumbnails, previousThumbnailsById) => {
   return thumbnails.filter(
     thumbnail => {
       const previousThumbnail = previousThumbnailsById.get(thumbnail.id)
@@ -105,8 +97,15 @@ const getThumbnails = async () => {
     successCallback: (data) => {
       const previousE91Thumbnails = e91Thumbnails.value
       const previousE45Thumbnails = e45Thumbnails.value
-      e91Thumbnails.value = updateThumbnails(data.results, 'e91', e91Thumbnails.value)
-      e45Thumbnails.value = updateThumbnails(data.results, 'e45', e45Thumbnails.value)
+      const previousE91ThumbnailsById = new Map(
+        previousE91Thumbnails.map(thumbnail => [thumbnail.id, thumbnail])
+      )
+      const previousE45ThumbnailsById = new Map(
+        previousE45Thumbnails.map(thumbnail => [thumbnail.id, thumbnail])
+      )
+
+      e91Thumbnails.value = updateThumbnails(data.results, 'e91', previousE91ThumbnailsById)
+      e45Thumbnails.value = updateThumbnails(data.results, 'e45', previousE45ThumbnailsById)
       const thumbnailCount = Math.max(e91Thumbnails.value.length, e45Thumbnails.value.length)
       const nextThumbnails = Array.from({ length: thumbnailCount }, (_, index) => {
         return e91Thumbnails.value[index] || e45Thumbnails.value[index]
@@ -114,8 +113,8 @@ const getThumbnails = async () => {
 
       thumbnails.value = nextThumbnails
 
-      const changedE91Thumbnails = getChangedThumbnails(e91Thumbnails.value, previousE91Thumbnails)
-      const changedE45Thumbnails = getChangedThumbnails(e45Thumbnails.value, previousE45Thumbnails)
+      const changedE91Thumbnails = getChangedThumbnails(e91Thumbnails.value, previousE91ThumbnailsById)
+      const changedE45Thumbnails = getChangedThumbnails(e45Thumbnails.value, previousE45ThumbnailsById)
       // e91 takes precedence over e45 when determining which thumbnail to display next
       // but if another go command is requested, then the new e45s will show
       const thumbnailToDisplay = changedE91Thumbnails[changedE91Thumbnails.length - 1] || changedE45Thumbnails[changedE45Thumbnails.length - 1]
